@@ -1,0 +1,25 @@
+# Pipenv
+Pipfile.lock
+.python-version
+
+# Virtual env
+.venv/
+venv/
+env/
+
+# DeepFace models (baixados automaticamente)
+.keras/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo

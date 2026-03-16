@@ -1,0 +1,15 @@
+[[source]]
+url = "https://pypi.org/simple"
+verify_ssl = true
+name = "pypi"
+
+[packages]
+deepface = "*"
+tf-keras = "*"
+python-fasthtml = "*"
+
+[dev-packages]
+
+[requires]
+# DeepFace depende do TensorFlow, que ainda não suporta Python 3.14. Use 3.11 ou 3.12.
+python_version = "3.11"
