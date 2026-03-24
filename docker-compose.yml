@@ -1,0 +1,19 @@
+# Uso: docker compose up --build
+# Requer .env na raiz (veja .env.example) e face_recog.json para modo GCS.
+
+services:
+  web:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      PORT: "8000"
+      # Caminho *dentro* do container (sobrescreve GOOGLE_APPLICATION_CREDENTIALS do .env)
+      GOOGLE_APPLICATION_CREDENTIALS: /secrets/face_recog.json
+    volumes:
+      # Chave da conta de serviço GCP (leitura só)
+      - ./face_recog.json:/secrets/face_recog.json:ro
+      # Referências locais quando NAO usa GCS (pasta pode estar vazia)
+      - ./imagens:/app/imagens

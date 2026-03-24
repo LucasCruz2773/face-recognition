@@ -1,0 +1,2 @@
+# requirements-docker.txt deve ir como texto UTF-8 com LF (build Linux/Docker)
+requirements-docker.txt text eol=lf

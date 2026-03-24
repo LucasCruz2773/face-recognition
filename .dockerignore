@@ -1,3 +1,7 @@
+# Nunca embutir segredos na imagem
+.env
+face_recog.json
+
 # Git e IDE
 .git
 .gitignore

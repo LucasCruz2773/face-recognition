@@ -1,0 +1,7 @@
+# Dependencias diretas do Pipfile (Docker). ASCII/UTF-8, sem marcadores de ambiente.
+# Evita requirements.txt gerado no Windows em UTF-16, que quebra o pip no Linux.
+deepface
+tf-keras
+python-fasthtml
+google-cloud-storage
+python-dotenv

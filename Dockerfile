@@ -16,9 +16,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Instala dependências primeiro (melhor cache de layers)
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Instala dependências (requirements-docker.txt: só pacotes raiz, sem UTF-16 do Windows)
+COPY requirements-docker.txt .
+RUN pip install --upgrade pip && pip install --no-cache-dir -r requirements-docker.txt
 
 # Código da aplicação
 COPY app/ ./app/

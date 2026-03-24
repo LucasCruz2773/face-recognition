@@ -123,7 +123,24 @@ Recomendados para precisão: **ArcFace** (padrão) e **Facenet512**. Na primeira
 
 O projeto está pronto para subir online usando **Docker**. A imagem inclui Python 3.11, DeepFace e todas as dependências.
 
-### Build e execução local
+### Docker Compose (recomendado)
+
+Na raiz do projeto, com `.env` e `face_recog.json` configurados:
+
+```bash
+docker compose up --build
+```
+
+Abra **http://localhost:8000**. O `docker-compose.yml`:
+
+- Carrega variáveis do **`.env`**
+- Define **`GOOGLE_APPLICATION_CREDENTIALS=/secrets/face_recog.json`** dentro do container
+- Monta **`./face_recog.json`** nesse caminho (somente leitura)
+- Monta **`./imagens`** em `/app/imagens` (útil se **não** usar GCS)
+
+Sem GCS: deixe `GCS_BUCKET` vazio no `.env` e use fotos em `imagens/`. Se não usar GCP, pode remover o volume do `face_recog.json` no `docker-compose.yml` para não exigir o arquivo.
+
+### Build e execução manual
 
 ```bash
 docker build -t face-recog .
@@ -153,6 +170,7 @@ docker run -p 8000:8000 -e PORT=8000 -v "${PWD}/imagens:/app/imagens" face-recog
 
 ### Arquivos de deploy
 
-- **`Dockerfile`** – imagem Python 3.11 com dependências de sistema (OpenCV, etc.) e `pip install -r requirements.txt`.
-- **`requirements.txt`** – gerado com `pipenv requirements`; use para instalação fora do Pipenv.
+- **`Dockerfile`** – imagem Python 3.11 com dependências de sistema (OpenCV, etc.) e `pip install -r requirements-docker.txt` (lista mínima do Pipfile, evita `requirements.txt` em UTF-16 do Windows).
+- **`requirements-docker.txt`** – pacotes raiz para o build Docker (mantenha em UTF-8 / LF).
+- **`requirements.txt`** – opcional, gerado com `pipenv requirements` (no PowerShell use `Out-File -Encoding utf8`; sem a linha `-i ...`).
 - **`.dockerignore`** – reduz o contexto do build (ignora `.git`, `venv`, etc.).
