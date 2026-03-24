@@ -3,6 +3,7 @@ Serviço de reconhecimento facial: carrega banco de rostos e compara uma imagem.
 """
 
 from dataclasses import dataclass
+import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -66,6 +67,46 @@ def load_face_bank(
             if reps and len(reps) > 0 and "embedding" in reps[0]:
                 name = file.stem
                 bank.append((name, np.array(reps[0]["embedding"])))
+        except Exception:
+            continue
+    return bank
+
+
+def load_face_bank_from_bytes(
+    items: list[tuple[str, bytes, str]],
+    model: str = DEFAULT_MODEL,
+) -> list[tuple[str, np.ndarray]]:
+    """
+    Carrega embeddings a partir de imagens em memória (ex.: vindas do GCS).
+
+    Args:
+        items: Lista de (nome_identidade, bytes_da_imagem, sufixo_com_ponto ex. ".jpg").
+        model: Modelo DeepFace.
+
+    Returns:
+        Lista de (nome_sem_extensão, embedding).
+    """
+    bank: list[tuple[str, np.ndarray]] = []
+    for name, raw, suffix in items:
+        if not raw:
+            continue
+        ext = suffix if suffix.startswith(".") else f".{suffix}"
+        if ext.lower() not in ALLOWED_EXTENSIONS:
+            ext = ".jpg"
+        try:
+            with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp:
+                tmp.write(raw)
+                tmp_path = tmp.name
+            try:
+                reps = DeepFace.represent(
+                    img_path=tmp_path,
+                    model_name=model,
+                    enforce_detection=False,
+                )
+                if reps and len(reps) > 0 and "embedding" in reps[0]:
+                    bank.append((name, np.array(reps[0]["embedding"])))
+            finally:
+                Path(tmp_path).unlink(missing_ok=True)
         except Exception:
             continue
     return bank

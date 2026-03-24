@@ -7,6 +7,7 @@ Uso:
 """
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from app.config import DEFAULT_IMAGES_DIR
-from app.recognition import compare_image, load_face_bank
+from app.recognition import compare_image, load_face_bank, load_face_bank_from_bytes
 
 
 def main():
@@ -31,7 +32,19 @@ def main():
         "--pasta",
         type=Path,
         default=DEFAULT_IMAGES_DIR,
-        help=f"Pasta com imagens de referência (default: {DEFAULT_IMAGES_DIR})",
+        help=f"Pasta com imagens de referência (default: {DEFAULT_IMAGES_DIR}; ignorado se GCS_BUCKET estiver definido)",
+    )
+    parser.add_argument(
+        "--bucket",
+        type=str,
+        default="",
+        help="Nome do bucket GCS (sobrescreve GCS_BUCKET no ambiente; use com credenciais Google)",
+    )
+    parser.add_argument(
+        "--gcs-prefix",
+        type=str,
+        default="",
+        help="Prefixo dos objetos no bucket (default: variável GCS_PREFIX ou vazio)",
     )
     parser.add_argument(
         "--modelo",
@@ -55,14 +68,25 @@ def main():
         print(f"Erro: arquivo não encontrado: {args.imagem}", file=sys.stderr)
         sys.exit(1)
 
-    if not args.pasta.is_dir():
-        print(f"Erro: pasta de referência não encontrada: {args.pasta}", file=sys.stderr)
-        sys.exit(1)
+    bucket = (args.bucket or os.environ.get("GCS_BUCKET") or os.environ.get("GOOGLE_CLOUD_STORAGE_BUCKET") or "").strip()
+    gcs_prefix = (args.gcs_prefix or os.environ.get("GCS_PREFIX") or "").strip()
+
+    bank = None
+    if bucket:
+        from app.storage_gcs import download_all_face_bytes
+
+        items = download_all_face_bytes(bucket, gcs_prefix)
+        bank = load_face_bank_from_bytes(items, args.modelo)
+    else:
+        if not args.pasta.is_dir():
+            print(f"Erro: pasta de referência não encontrada: {args.pasta}", file=sys.stderr)
+            sys.exit(1)
 
     try:
         result = compare_image(
             args.imagem,
-            images_dir=args.pasta,
+            images_dir=args.pasta if not bucket else None,
+            bank=bank,
             model=args.modelo,
             threshold=args.limiar,
         )

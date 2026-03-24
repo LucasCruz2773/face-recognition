@@ -1,6 +1,6 @@
 # Reconhecimento Facial
 
-Compara uma **imagem** com as fotos na pasta **imagens** e retorna **com qual delas o rosto mais se parece** (nome + percentual de similaridade). Inclui **frontend com webcam**: a cada 5 segundos um frame é enviado via **WebSocket** ao backend, que analisa e exibe o resultado (FastHTML).
+Compara uma **imagem** com um **banco de rostos** (pasta local `imagens/` **ou** objetos em um **bucket Google Cloud Storage**) e retorna **com qual mais se parece** (nome + percentual de similaridade). Inclui **frontend com webcam**: a cada 5 segundos um frame é enviado via **WebSocket** ao backend, que analisa e exibe o resultado (FastHTML).
 
 ## Estrutura do projeto
 
@@ -12,8 +12,9 @@ face_recog/
 │   └── app.js          # Frontend: webcam + WebSocket
 ├── app/
 │   ├── __init__.py
-│   ├── config.py       # Configurações (pasta, modelo, limiar)
-│   └── recognition.py  # Lógica: banco de rostos e comparação
+│   ├── config.py       # Configurações (pasta, GCS, modelo, limiar)
+│   ├── recognition.py  # Lógica: banco de rostos e comparação
+│   └── storage_gcs.py  # Leitura/escrita de imagens no Google Cloud Storage
 ├── imagens/            # Fotos de referência (nome do arquivo = identidade)
 ├── Pipfile
 └── README.md
@@ -70,13 +71,47 @@ bank = load_face_bank("imagens", model="ArcFace")
 result = compare_image("outra_foto.jpg", bank=bank)
 ```
 
+## Google Cloud Storage (opcional)
+
+Se **`GCS_BUCKET`** (ou `GOOGLE_CLOUD_STORAGE_BUCKET`) estiver definido no ambiente, o app **não usa** a pasta `imagens/` local: lista, baixa e envia referências pelo bucket.
+
+| Variável | Descrição |
+|----------|-----------|
+| `GCS_BUCKET` | Nome do bucket (ex.: `meu-projeto-faces`) |
+| `GCS_PREFIX` | Prefixo dos objetos (ex.: `referencias/` — deve terminar com `/` ou será normalizado) |
+
+**Autenticação (ADC):**
+
+1. Crie uma **conta de serviço** no GCP com permissões no bucket, por exemplo **Storage Object Admin** (ou leitura + escrita conforme o caso).
+2. Baixe a chave JSON e defina:
+   ```bash
+   set GOOGLE_APPLICATION_CREDENTIALS=C:\caminho\para\chave.json
+   ```
+   No Linux/macOS: `export GOOGLE_APPLICATION_CREDENTIALS=/caminho/chave.json`
+
+**Objetos no bucket:** um arquivo por identidade; o **nome do arquivo (sem extensão)** é o identificador usado no match (mesma regra da pasta `imagens/`). Extensões aceitas: `.jpg`, `.jpeg`, `.png`, `.bmp`, `.webp`.
+
+**CLI com bucket:**
+
+```bash
+pipenv run python main.py foto.jpg --bucket meu-bucket --gcs-prefix faces/
+```
+
+Ou use só as variáveis de ambiente `GCS_BUCKET` e `GCS_PREFIX` (sem `--bucket`).
+
+**Docker / PaaS:** monte o JSON da conta de serviço (ou use Workload Identity) e defina `GCS_BUCKET`, `GCS_PREFIX` e `GOOGLE_APPLICATION_CREDENTIALS` apontando para o arquivo dentro do container.
+
+---
+
 ## Configuração
 
 Em `app/config.py`:
 
-- `DEFAULT_IMAGES_DIR` – Pasta padrão de referência
+- `DEFAULT_IMAGES_DIR` – Pasta padrão de referência (modo local, sem `GCS_BUCKET`)
 - `DEFAULT_MODEL` – Modelo DeepFace (ex.: ArcFace, Facenet512)
 - `DEFAULT_THRESHOLD` – Limiar de distância (menor = mais exigente)
+
+Variáveis de ambiente sobrescrevem o bucket/prefixo (veja seção GCS acima).
 
 ## Modelos
 
@@ -111,9 +146,9 @@ docker run -p 8000:8000 -e PORT=8000 -v "${PWD}/imagens:/app/imagens" face-recog
 2. **Conecte o repositório** ao serviço de sua escolha e configure:
    - **Build**: Docker (use o `Dockerfile` na raiz).
    - **Porta**: o app usa a variável de ambiente `PORT`; a maioria dos PaaS define isso automaticamente.
-3. **Imagens de referência**: em geral a pasta `imagens` no container é efêmera. Para persistir fotos:
-   - **Railway / Render**: use um volume persistente apontando para `/app/imagens`, ou
-   - **Fly.io**: `fly volumes create imagens_data` e monte em `/app/imagens`.
+3. **Imagens de referência**:
+   - **Com GCS:** defina `GCS_BUCKET`, `GCS_PREFIX` e credenciais (`GOOGLE_APPLICATION_CREDENTIALS`); não precisa de volume para fotos.
+   - **Só disco local:** a pasta `imagens` no container é efêmera; use volume persistente em `/app/imagens` (Railway/Render/Fly.io).
 4. O **primeiro start** pode demorar (download dos pesos do DeepFace); depois fica mais rápido.
 
 ### Arquivos de deploy

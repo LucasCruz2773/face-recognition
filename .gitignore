@@ -18,6 +18,11 @@ __pycache__/
 dist/
 build/
 
+# Segredos (não commitar chaves GCP)
+.env
+*-service-account*.json
+face_recog.json
+
 # IDE
 .idea/
 .vscode/

@@ -1,5 +1,9 @@
 """
-App FastHTML: webcam + WebSocket; compara o rosto com as fotos da pasta imagens.
+App FastHTML: webcam + WebSocket; compara o rosto com imagens de referência.
+
+Armazenamento:
+  - Com GCS_BUCKET (e credenciais Google): referências no Google Cloud Storage.
+  - Sem bucket: pasta local `imagens/` ao lado de api.py.
 
 Na raiz do projeto:
     pipenv run python api.py
@@ -18,7 +22,7 @@ from starlette.routing import Mount
 from starlette.staticfiles import StaticFiles
 
 from app.config import ALLOWED_EXTENSIONS, settings
-from app.recognition import compare_image, load_face_bank
+from app.recognition import compare_image, load_face_bank, load_face_bank_from_bytes
 
 app, rt = fast_app(exts="ws")
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -31,8 +35,15 @@ _face_bank: list[tuple[str, list[float]]] | None = None
 def get_bank():
     global _face_bank
     if _face_bank is None:
-        import numpy as np
-        bank = load_face_bank(settings.images_dir, settings.model)
+        if settings.use_gcs:
+            from app.storage_gcs import download_all_face_bytes
+
+            items = download_all_face_bytes(
+                settings.gcs_bucket, settings.gcs_prefix
+            )
+            bank = load_face_bank_from_bytes(items, settings.model)
+        else:
+            bank = load_face_bank(settings.images_dir, settings.model)
         _face_bank = [(name, emb.tolist()) for name, emb in bank]
     return _face_bank
 
@@ -80,7 +91,11 @@ def _upload_page(msg: str = ""):
     content = Div(
         H2("Adicionar imagem de referência", cls="upload-title"),
         P(
-            "Envie uma foto e informe o nome (ex.: nome da pessoa). O arquivo será salvo na pasta imagens e usado nas comparações.",
+            (
+                "Envie uma foto e informe o nome (ex.: nome da pessoa). O arquivo será enviado ao bucket Google Cloud Storage e usado nas comparações."
+                if settings.use_gcs
+                else "Envie uma foto e informe o nome (ex.: nome da pessoa). O arquivo será salvo na pasta imagens e usado nas comparações."
+            ),
             cls="upload-desc",
         ),
         Div(
@@ -125,9 +140,30 @@ async def upload(request: Request, msg: str = ""):
             ext = Path(filename).suffix.lower()
             if ext not in ALLOWED_EXTENSIONS:
                 ext = ".jpg"
+            content = await file.read()
+            if settings.use_gcs:
+                import mimetypes
+
+                from app.storage_gcs import upload_face_image
+
+                ct = mimetypes.guess_type(filename)[0] or "image/jpeg"
+                obj = upload_face_image(
+                    settings.gcs_bucket,
+                    settings.gcs_prefix,
+                    name,
+                    ext,
+                    content,
+                    content_type=ct,
+                )
+                _face_bank = None
+                from urllib.parse import quote
+
+                return RedirectResponse(
+                    "/upload?msg=" + quote(f"Enviado ao bucket: {obj}"),
+                    status_code=302,
+                )
             IMAGENS_DIR.mkdir(parents=True, exist_ok=True)
             path = IMAGENS_DIR / f"{name}{ext}"
-            content = await file.read()
             path.write_bytes(content)
             _face_bank = None
             from urllib.parse import quote
@@ -152,7 +188,16 @@ async def upload(request: Request, msg: str = ""):
 def ref_image(name: str):
     """Serve a imagem de referência pelo nome (sem extensão)."""
     from urllib.parse import unquote
+
     base = Path(unquote(name)).stem
+    if settings.use_gcs:
+        from app.storage_gcs import get_ref_bytes_and_type
+
+        got = get_ref_bytes_and_type(settings.gcs_bucket, settings.gcs_prefix, base)
+        if got:
+            data, media_type = got
+            return Response(content=data, media_type=media_type)
+        return Response(status_code=404)
     for ext in ALLOWED_EXTENSIONS:
         path = settings.images_dir / f"{base}{ext}"
         if path.is_file():
@@ -166,7 +211,11 @@ def get():
     content = Div(
         H2("Reconhecimento facial", cls="page-title"),
         P(
-            "Permita o acesso à câmera. A cada 5 segundos um frame é enviado ao servidor para comparação com as fotos da pasta imagens.",
+            (
+                "Permita o acesso à câmera. A cada 5 segundos um frame é enviado ao servidor para comparação com as imagens de referência no Google Cloud Storage."
+                if settings.use_gcs
+                else "Permita o acesso à câmera. A cada 5 segundos um frame é enviado ao servidor para comparação com as fotos da pasta imagens."
+            ),
             cls="page-desc",
         ),
         P(
